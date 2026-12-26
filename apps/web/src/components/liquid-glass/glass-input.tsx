@@ -184,6 +184,7 @@ export function GlassInput({
   optics,
   className = '',
   inputClassName = '',
+  dir = 'auto', // (t3code) Match the app's text inputs while letting paths opt into LTR.
   value,
   defaultValue,
   onValueChange,
@@ -277,6 +278,7 @@ export function GlassInput({
       <GlassLayer material={material} tint={tint} blur={blur} swell={false} droplet={dropped ? (out ? 'apart' : 'merged') : 'none'} optics={glass} />
       {start && <span className="flex shrink-0 items-center whitespace-nowrap opacity-60 select-none">{start}</span>}
       <Input
+        dir={dir}
         value={value}
         defaultValue={defaultValue}
         disabled={disabled}

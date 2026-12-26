@@ -201,7 +201,7 @@ function HistoryNavigationButton({
   );
 }
 
-const utilityItemClassName = "relative w-9.5 min-w-6! shrink! px-0!";
+const utilityItemClassName = "relative w-9.5 min-w-0! shrink! px-0!";
 
 function SidebarUtilityItem({
   icon,
@@ -349,7 +349,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             <SidebarUtilityItem
               icon={
                 <>
-                  {" "}
                   <GiftIcon />
                   {isWrappedUnopened ? (
                     <span

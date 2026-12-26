@@ -5,15 +5,7 @@ import {
 } from "@t3tools/contracts/assistantCitations";
 import { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import {
-  type MouseEvent,
-  use,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type MouseEvent, use, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import {
@@ -24,14 +16,12 @@ import { isEditableFocused } from "~/lib/editableFocus";
 import {
   isSelectionRectVisible,
   observeSelectionActions,
-  resolveSelectionToolbarMaxWidth,
-  resolveSelectionToolbarPosition,
   selectionClipRects,
   type SelectionPoint,
 } from "~/lib/selectionActions";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { primaryServerKeybindingsAtom } from "~/state/server";
-import { AssistantSelectionMenu } from "./AssistantSelectionMenu";
+import { AssistantSelectionMenu, type SelectionMenuPlacement } from "./AssistantSelectionMenu";
 import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 
@@ -59,15 +49,9 @@ export function AssistantSelectionToolbar({
 }) {
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
-    placement: Pick<
-      Parameters<typeof resolveSelectionToolbarPosition>[0],
-      "bounds" | "selection" | "anchorLeft" | "release"
-    >;
+    placement: SelectionMenuPlacement;
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
-  const [stacked, setStacked] = useState(false);
-  const rowWidthRef = useRef(0);
-  const placedRef = useRef("");
   const toolbarRef = useRef<HTMLDivElement>(null);
   const citeButtonRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
@@ -112,38 +96,6 @@ export function AssistantSelectionToolbar({
     event.preventDefault();
     event.stopPropagation();
     action.focus({ preventScroll: true });
-  });
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the toolbar DOM node, stacks it when its row does not fit, and places it beside the selection before paint
-  useLayoutEffect(() => {
-    const toolbar = toolbarRef.current;
-    if (!toolbar || !selection) return;
-    const viewport = { width: view.innerWidth, height: view.innerHeight };
-    // Measured at the left edge, where nothing squeezes it.
-    toolbar.style.left = "0px";
-    // A row too wide for the timeline stands as a stack; the row's last width says when it fits again.
-    if (!stacked) rowWidthRef.current = toolbar.offsetWidth;
-    const fits =
-      rowWidthRef.current <=
-      resolveSelectionToolbarMaxWidth({ bounds: selection.placement.bounds, viewport });
-    if (fits === stacked) {
-      setStacked(!fits);
-      return;
-    }
-    const position = resolveSelectionToolbarPosition({
-      ...selection.placement,
-      release: onCite ? (selection.placement.release ?? null) : null,
-      size: { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
-      viewport,
-    });
-    toolbar.style.left = `${position.x}px`;
-    toolbar.style.top = `${position.y}px`;
-    // Its glass is mostly static: moved by hand, it is told to read the page where it now is.
-    const placed = `${position.x}|${position.y}`;
-    if (placedRef.current !== placed) {
-      placedRef.current = placed;
-      toolbar.dispatchEvent(new Event("glass-measure"));
-    }
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the working row can move the selection without a scroll or selectionchange
@@ -274,7 +226,7 @@ export function AssistantSelectionToolbar({
   return createPortal(
     <AssistantSelectionMenu
       ref={toolbarRef}
-      stacked={stacked}
+      placement={selection.placement}
       citeButtonRef={citeButtonRef}
       tooLong={tooLong}
       onCite={onCite && cite}

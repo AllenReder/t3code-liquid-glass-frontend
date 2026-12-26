@@ -6,6 +6,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render, stubGlobal } from "../../../test/render";
+import { useThreadUndoNotice } from "../../hooks/showThreadUndoNotice";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { SidebarChromeFooter } from "./SidebarChrome";
@@ -217,11 +218,16 @@ describe("SidebarUpdatePill install", () => {
 
 describe("SidebarChromeFooter at the narrowest sidebar", () => {
   it.each([
-    ["one update button", "up-to-date", 6],
-    ["the manual update notice and Update everything", "manual", 7],
-  ] as const)("keeps every button inside with %s", async (_, status, count) => {
+    ["one update button", "up-to-date", 7],
+    ["the manual update notice and Update everything", "manual", 8],
+  ] as const)("keeps every button clickable beside Undo with %s", async (_, status, count) => {
     await page.viewport(1280, 800);
     setup({ ...nightlyUpdate([]), status }, { hasUpdates: true });
+    const previous = useThreadUndoNotice.getState();
+    using _undo = { [Symbol.dispose]: () => useThreadUndoNotice.setState(previous) };
+    useThreadUndoNotice.setState({
+      notice: { action: "Archived", count: 1, undo: async () => {} },
+    });
     await using screen = await render(
       <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
         <Sidebar>
@@ -232,7 +238,13 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
     const last = screen.getByRole("button", { name: "Update everything" });
     await expect.element(last).toBeVisible();
     const footer = last.element().closest('[data-sidebar="footer"]')!;
-    expect(footer.querySelectorAll("button")).toHaveLength(count);
+    const buttons = footer.querySelectorAll("button");
+    expect(buttons).toHaveLength(count);
+    for (const button of buttons) {
+      const { left, top, width, height } = button.getBoundingClientRect();
+      const target = document.elementFromPoint(left + width / 2, top + height / 2);
+      expect(target?.closest("button")).toBe(button);
+    }
     expect(last.element().getBoundingClientRect().right).toBeLessThanOrEqual(
       footer.getBoundingClientRect().right,
     );

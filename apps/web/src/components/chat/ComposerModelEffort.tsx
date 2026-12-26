@@ -428,9 +428,9 @@ function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
     [...rows.slice(index + 1), ...rows.slice(0, index + 1)].find((row) =>
       row.dataset.effortLevel?.toLowerCase().startsWith(key.toLowerCase()),
     );
-  // The typed letter goes first, so a translated level is found by its own first letter.
+  // Up from the first level bubbles to the picker, which focuses its model button or search box.
   const next = arrow
-    ? rows[Math.min(rows.length - 1, Math.max(0, index + (event.key === "ArrowDown" ? 1 : -1)))]
+    ? rows[event.key === "ArrowDown" ? Math.min(index + 1, rows.length - 1) : index - 1]
     : (nextLevel(event.key) ?? nextLevel(surfaceShortcutKey(event.nativeEvent) ?? event.key));
   if (!next) return;
   event.preventDefault();
