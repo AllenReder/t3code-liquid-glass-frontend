@@ -18,8 +18,10 @@ describe("resolveEffortGlyph", () => {
 
   const codex = descriptor(["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
 
+  const fx = descriptor(["auto", "low", "medium", "high", "xhigh", "max"]);
+
   it("fills the scale through Max and leaves named levels off it", () => {
-    for (const model of [claude, codex]) {
+    for (const model of [claude, codex, fx]) {
       expect(resolveEffortGlyph(model, "xhigh")).toEqual({
         count: 5,
         filled: 4,
@@ -33,5 +35,14 @@ describe("resolveEffortGlyph", () => {
         label: "Max",
       });
     }
+  });
+
+  it("names Auto instead of filling a bar for it", () => {
+    expect(resolveEffortGlyph(fx, "auto")).toEqual({
+      count: 5,
+      filled: 5,
+      special: "Auto",
+      label: "Auto",
+    });
   });
 });

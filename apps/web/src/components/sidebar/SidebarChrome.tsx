@@ -1,12 +1,20 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChartNoAxesColumnIcon,
+  SettingsIcon,
+  GiftIcon,
+  HouseIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
+import { isHomeDraftOpen } from "../../homeDraft";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
   navigateHistory,
@@ -15,6 +23,7 @@ import {
 } from "../../navigationHistory";
 import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
+import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import {
@@ -53,6 +62,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
 }: {
   isElectron: boolean;
 }) {
+  const router = useRouter();
   const stageLabel = useEnvironmentStageLabel();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
@@ -77,9 +87,30 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         <SidebarTrigger aria-label={gt`Toggle main sidebar`} />
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 items-center gap-x-2 overflow-hidden py-0.5">
+        <div className="ml-[var(--workspace-titlebar-content-left)] hidden shrink-0 md:flex">
+          <Button
+            render={
+              <Link
+                to="/"
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  if (isHomeDraftOpen(router)) event.preventDefault();
+                }}
+              />
+            }
+            aria-label={gt`T3 Code home`}
+            className={cn(
+              "[-webkit-app-region:no-drag]",
+              backdropVariant && "relative top-auto translate-y-0",
+            )}
+            size="icon-sm"
+            variant={backdropVariant ? "media-navigation" : "ghost"}
+          >
+            <HouseIcon className="size-3.5" />
+          </Button>
+        </div>
         {pillLabel ? (
-          // The brand used to carry this inset; the pill keeps clear of the window controls on its own.
-          <div className="ml-[var(--workspace-titlebar-content-left)] flex h-7 min-w-0 items-center overflow-hidden">
+          <div className="flex h-7 min-w-0 items-center overflow-hidden">
             <Badge data-environment-identification="pill" size="sm" variant="secondary">
               {pillLabel}
             </Badge>
@@ -118,7 +149,8 @@ export function SidebarHeaderWidthProbe({
       className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-3"
       ref={observeWidth}
     >
-      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
+      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-2">
+        <div className="size-(--workspace-titlebar-control-size)" />
         {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
       </div>
     </div>
@@ -225,6 +257,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     select: (location) => isSidebarUtilityPage(location.pathname),
   });
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
+  const isWrappedUnopened = useWrappedUnopened();
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
@@ -254,6 +287,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
       setOpenMobile(false);
     }
     void navigate({ to: "/usage" });
+  };
+
+  const handleWrappedClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/wrapped" });
   };
 
   const handleBackClick = () => {
@@ -308,12 +346,28 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             {!hiddenEntries.includes("usage") ? (
               <SidebarUsageItem label={gt`Usage`} onClick={handleUsageClick} />
             ) : null}
+            <SidebarUtilityItem
+              icon={
+                <>
+                  {" "}
+                  <GiftIcon />
+                  {isWrappedUnopened ? (
+                    <span
+                      aria-hidden
+                      className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+                    />
+                  ) : null}
+                </>
+              }
+              label={gt`Wrapped 2026`}
+              onClick={handleWrappedClick}
+            />
           </GlassButtonGroup>
         </SidebarMenuItem>
       )}
       <SidebarThreadUndoNotice />
-      <SidebarUpdatePill />
       <SidebarHostPressureWarning />
+      <SidebarUpdatePill />
     </SidebarMenu>
   );
 });

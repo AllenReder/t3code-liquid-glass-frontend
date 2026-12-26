@@ -31,6 +31,11 @@ import {
 import { ensureLocalApi } from "../../localApi";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
+import {
+  deriveProviderInstanceEntries,
+  resolveProviderInstanceInitials,
+  sortProviderInstanceEntries,
+} from "../../providerInstances";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -78,11 +83,26 @@ export function AccountChip({ email }: { readonly email: string }) {
   );
 }
 
+type LimitPresentations = Parameters<typeof collectLimitAccounts>[0];
+
+/** The model picker's initials for the instance that names this account. */
+function pickerInitials(account: LimitAccount, presentations: LimitPresentations) {
+  if (!account.namedBy) return undefined;
+  const { environmentId, instanceId } = account.namedBy;
+  const entries = sortProviderInstanceEntries(
+    deriveProviderInstanceEntries(presentations.get(environmentId)?.serverConfig?.providers ?? []),
+  );
+  const entry = entries.find((candidate) => candidate.instanceId === instanceId);
+  return entry && resolveProviderInstanceInitials(entry, entries);
+}
+
 function AccountAvatar({
   account,
+  badgeText,
   className,
 }: {
   readonly account: LimitAccount;
+  readonly badgeText: string | undefined;
   readonly className?: string;
 }) {
   if (account.redeem) {
@@ -96,6 +116,7 @@ function AccountAvatar({
         }
         accentColor={account.accentColor}
         showBadge={Boolean(account.displayName)}
+        badgeText={badgeText}
         indicatorBackground="var(--popover)"
         className={cn("size-5", className)}
         iconClassName="size-4 text-foreground/80"
@@ -138,6 +159,7 @@ function Row({ label, children }: { readonly label: string; readonly children: R
 
 function SegmentPopover({
   account,
+  badgeText,
   window,
   reset,
   now,
@@ -145,6 +167,7 @@ function SegmentPopover({
   onRedeem,
 }: {
   readonly account: LimitAccount;
+  readonly badgeText: string | undefined;
   readonly window: LimitPoolMember["window"];
   readonly reset: LimitPoolWindow["resets"][number] | undefined;
   readonly now: number;
@@ -171,8 +194,8 @@ function SegmentPopover({
     <div className="flex w-72 max-w-[calc(100vw-3rem)] flex-col gap-2.5 text-xs">
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-          <AccountAvatar account={account} />
-          <span className="truncate">
+          <AccountAvatar account={account} badgeText={badgeText} />
+          <span dir="auto" className="truncate">
             {account.displayName ?? providerClients.get(account.driver)?.label ?? account.driver}
           </span>
         </span>
@@ -240,11 +263,11 @@ function SegmentPopover({
                 <Button
                   size="xs"
                   variant="outline"
-                  disabled={redeem.busy || !redeem.canManageProviders}
+                  disabled={redeem.busyKey !== null || !redeem.canManageProviders}
                   className="ms-auto"
                   onClick={() => onRedeem(choice)}
                 >
-                  {redeem.busy ? gt`Using…` : choice.actionLabel}
+                  {redeem.busyKey === choice.key ? gt`Using…` : choice.actionLabel}
                 </Button>
               ) : null}
             </span>
@@ -260,7 +283,7 @@ function SegmentPopover({
  * segment moves it instead of opening a second one. The payload is the segment
  * it currently describes.
  */
-type SegmentPayload = Omit<Parameters<typeof SegmentPopover>[0], "now" | "onRedeem">;
+type SegmentPayload = Omit<Parameters<typeof SegmentPopover>[0], "now" | "onRedeem" | "badgeText">;
 const SegmentPopoverContext = createContext<ReturnType<
   typeof PopoverCreateHandle<SegmentPayload>
 > | null>(null);
@@ -270,12 +293,14 @@ function ActiveSegmentPopover({
   actions,
   payload,
   pools,
+  presentations,
   now,
 }: {
   readonly handle: ReturnType<typeof PopoverCreateHandle<SegmentPayload>>;
   readonly actions: RefObject<PopoverPrimitive.Root.Actions | null>;
   readonly payload: SegmentPayload;
   readonly pools: readonly LimitPool[];
+  readonly presentations: LimitPresentations;
   readonly now: number;
 }) {
   const available = pools.some((pool) =>
@@ -302,6 +327,7 @@ function ActiveSegmentPopover({
     <PopoverPopup side="top" sideOffset={6}>
       <SegmentPopover
         {...payload}
+        badgeText={pickerInitials(payload.account, presentations)}
         now={now}
         onRedeem={(choice) => {
           handle.close();
@@ -355,10 +381,10 @@ function RedeemableSegment({
         disabled={!redeem.canManageProviders}
       />
       {/* The popover closed before the confirm, so progress and the outcome need a home outside it. */}
-      {redeem.busy || redeem.status ? (
+      {redeem.busyKey !== null || redeem.status ? (
         <span role="status" className="col-span-full text-xs text-muted-foreground">
           <AccountName account={props.account} className="font-medium text-foreground" />{" "}
-          {redeem.busy ? gt`Using reset credit…` : redeem.status}
+          {redeem.busyKey !== null ? gt`Using reset credit…` : redeem.status}
         </span>
       ) : null}
     </>
@@ -388,9 +414,9 @@ function SegmentTriggers({
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(window, now);
-  const [segmentRef, paceMark] = usePaceMark(
-    timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
-  );
+  const pacePercent = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
+  const [segmentRef, paceMark] = usePaceMark(pacePercent);
+  const fullHeightMarker = !showAccountName && pacePercent !== null;
   const m = useMessages();
   const resetsIn = formatResetsIn(window, now, m);
   const refillIn = formatResetsIn(window, now, m, "refill");
@@ -472,7 +498,10 @@ function SegmentTriggers({
         {paceMark ? (
           <span
             aria-hidden
-            className="absolute inset-y-1 w-0.5 -translate-x-1/2 rounded-full"
+            className={cn(
+              "absolute inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full [mask-image:linear-gradient(black_20%,transparent_20%_80%,black_80%)]",
+              fullHeightMarker && "@2xl/pool:inset-y-1 @2xl/pool:mask-none",
+            )}
             style={{
               ...paceMark.tick,
               backgroundColor: `color-mix(in srgb, color-mix(in srgb, ${color} 55%, black) 65%, transparent)`,
@@ -500,7 +529,15 @@ function SegmentTriggers({
             </span>
           ) : null}
           {resetsIn || credits ? (
-            <span className="ms-auto flex min-w-0 items-center gap-1.5 overflow-hidden rounded-full bg-background/85 px-2 py-0.5 text-2xs whitespace-nowrap text-foreground tabular-nums">
+            <span
+              className={cn(
+                "flex min-w-0 items-center gap-1.5 overflow-hidden rounded-full bg-background/85 px-2 py-0.5 text-2xs whitespace-nowrap text-foreground tabular-nums",
+                // The marker uses physical left even in RTL. Keep the badge in the opposite half.
+                fullHeightMarker
+                  ? ["max-w-[calc(50%-0.5rem)]", pacePercent > 50 ? "mr-auto" : "ml-auto"]
+                  : "ms-auto",
+              )}
+            >
               {refillIn ?? ""}
               {credits ? (
                 <>
@@ -807,7 +844,7 @@ export function UsageLimitsPooled({
   presentations,
   now,
 }: {
-  readonly presentations: Parameters<typeof collectLimitAccounts>[0];
+  readonly presentations: LimitPresentations;
   readonly now: number;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
@@ -851,6 +888,7 @@ export function UsageLimitsPooled({
               actions={segmentPopoverActions}
               payload={payload}
               pools={pools}
+              presentations={presentations}
               now={now}
             />
           ) : null

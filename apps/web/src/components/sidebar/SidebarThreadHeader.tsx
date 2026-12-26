@@ -6,6 +6,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useStore } from "zustand";
 
 import { cn } from "~/lib/utils";
 import {
@@ -19,6 +20,11 @@ import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuItemLabel, MenuSeparator } 
 import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
+import {
+  activeSearchResultIndex,
+  searchResultElementId,
+  type SearchHighlight,
+} from "./SidebarSearchResults";
 
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
@@ -33,8 +39,9 @@ export interface SidebarThreadHeaderProps {
   onSearchQueryChange: (value: string) => void;
   onSearchFocus: () => void;
   onSearchKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
-  searchResultCount: number;
-  activeSearchResultIndex: number;
+  isSearching: boolean;
+  searchResultKeys: ReadonlyArray<string>;
+  searchHighlight: SearchHighlight;
   onClearSearch: () => void;
 }
 
@@ -51,81 +58,28 @@ export function SidebarThreadHeader({
   onSearchQueryChange,
   onSearchFocus,
   onSearchKeyDown,
-  searchResultCount,
-  activeSearchResultIndex,
+  isSearching,
+  searchResultKeys,
+  searchHighlight,
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
-  const history = useSearchQueryHistoryStore();
-  const resultsVisible = searchResultCount > 0;
-  // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
-  const activeResultExists =
-    activeSearchResultIndex >= 0 && activeSearchResultIndex < searchResultCount;
   const newThreadLabel = newThreadShortcutLabel
     ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
     : gt`New thread`;
 
   return (
     <div className="isolate flex items-center gap-1">
-      <GlassInput
-        ref={searchInputRef}
-        size="sm"
-        className="w-0 flex-1"
-        // The browser's own clear button would sit beside the glass droplet.
-        inputClassName="[&::-webkit-search-cancel-button]:appearance-none"
-        start={<SearchIcon />}
-        end={
-          history.queries.length > 0 ? (
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    size="icon-micro"
-                    variant="ghost-muted"
-                    aria-label={gt`Recent searches`}
-                  />
-                }
-              >
-                <HistoryIcon className="size-3" />
-              </MenuTrigger>
-              <MenuPopup align="end" finalFocus={searchInputRef}>
-                {history.queries.map((query) => (
-                  <MenuItem key={query} onClick={() => onSearchQueryChange(query)}>
-                    <MenuItemLabel>{query}</MenuItemLabel>
-                  </MenuItem>
-                ))}
-                <MenuSeparator />
-                <MenuItem
-                  onClick={() => {
-                    onSearchQueryChange("");
-                    history.clear();
-                  }}
-                >
-                  <MenuItemLabel>{gt`Clear search history`}</MenuItemLabel>
-                </MenuItem>
-              </MenuPopup>
-            </Menu>
-          ) : undefined
-        }
-        clearLabel={gt`Clear thread search`}
-        type="search"
-        dir={textDirection(searchQuery) ?? "auto"}
+      <SidebarSearchInput
+        inputRef={searchInputRef}
+        query={searchQuery}
+        onQueryChange={onSearchQueryChange}
+        onClear={onClearSearch}
         onFocus={onSearchFocus}
-        value={searchQuery}
-        onValueChange={(value, details) => {
-          if (details.reason === "clear-press") onClearSearch();
-          else onSearchQueryChange(value);
-        }}
         onKeyDown={onSearchKeyDown}
-        placeholder={gt({ context: "search field placeholder" })`Search`}
-        aria-label={gt`Search threads`}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={resultsVisible}
-        aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
-        aria-activedescendant={
-          activeResultExists ? `sidebar-thread-search-result-${activeSearchResultIndex}` : undefined
-        }
+        isSearching={isSearching}
+        resultKeys={searchResultKeys}
+        highlight={searchHighlight}
       />
       {hasProjects ? projectScope : null}
       <GlassButtonGroup size="sm" material="clear">
@@ -152,6 +106,87 @@ export function SidebarThreadHeader({
         </SidebarHeaderIconButton>
       </GlassButtonGroup>
     </div>
+  );
+}
+
+/** The part of the header that follows the highlighted result. */
+function SidebarSearchInput({
+  inputRef,
+  ...props
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  query: string;
+  onQueryChange: (value: string) => void;
+  onClear: () => void;
+  onFocus: () => void;
+  onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
+  isSearching: boolean;
+  resultKeys: ReadonlyArray<string>;
+  highlight: SearchHighlight;
+}) {
+  const gt = useGT();
+  const history = useSearchQueryHistoryStore();
+  const activeIndex = useStore(props.highlight, ({ key }) =>
+    activeSearchResultIndex(props.resultKeys, key, !props.isSearching),
+  );
+  const resultsVisible = props.resultKeys.length > 0;
+  return (
+    <GlassInput
+      ref={inputRef}
+      size="sm"
+      className="w-0 flex-1"
+      // The browser's own clear button would sit beside the glass droplet.
+      inputClassName="[&::-webkit-search-cancel-button]:appearance-none"
+      start={<SearchIcon />}
+      end={
+        history.queries.length > 0 ? (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button size="icon-micro" variant="ghost-muted" aria-label={gt`Recent searches`} />
+              }
+            >
+              <HistoryIcon className="size-3" />
+            </MenuTrigger>
+            <MenuPopup align="end" finalFocus={inputRef}>
+              {history.queries.map((query) => (
+                <MenuItem key={query} onClick={() => props.onQueryChange(query)}>
+                  <MenuItemLabel>{query}</MenuItemLabel>
+                </MenuItem>
+              ))}
+              <MenuSeparator />
+              <MenuItem
+                onClick={() => {
+                  props.onQueryChange("");
+                  history.clear();
+                }}
+              >
+                <MenuItemLabel>{gt`Clear search history`}</MenuItemLabel>
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+        ) : undefined
+      }
+      clearLabel={gt`Clear thread search`}
+      type="search"
+      dir={textDirection(props.query) ?? "auto"}
+      onFocus={props.onFocus}
+      value={props.query}
+      onValueChange={(value, details) => {
+        if (details.reason === "clear-press") props.onClear();
+        else props.onQueryChange(value);
+      }}
+      onKeyDown={props.onKeyDown}
+      placeholder={gt({ context: "search field placeholder" })`Search`}
+      aria-label={gt`Search threads`}
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={resultsVisible}
+      aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
+      aria-activedescendant={
+        resultsVisible && activeIndex >= 0 ? searchResultElementId(activeIndex) : undefined
+      }
+    />
   );
 }
 

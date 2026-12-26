@@ -6,6 +6,7 @@ import { type M, T, useGT, useMessages } from "gt-react";
 import { PanelLeftCloseIcon, PanelLeftIcon } from "lucide-react";
 import * as React from "react";
 import { cn } from "~/lib/utils";
+import { closeOpenPopups } from "~/components/ui/open-popups";
 import {
   GlassButtonGroup,
   GlassButtonGroupItem,
@@ -185,7 +186,10 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
     if (storageKey) writeLocalStorageValue(storageKey, open, defaultOpen, Schema.Boolean);
   };
   const setOpenMobile = (openMobile: boolean) => {
-    if (openMobile !== state.openMobile) publish({ ...state, openMobile });
+    if (openMobile === state.openMobile) return;
+    // Popups stack above the sheet, and a keyboard shortcut gives them no outside press.
+    if (openMobile) closeOpenPopups();
+    publish({ ...state, openMobile });
   };
   return {
     subscribe: (listener: () => void) => {

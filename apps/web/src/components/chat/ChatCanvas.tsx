@@ -23,7 +23,7 @@ import { usePanelAnimationSettings } from "../../panelAnimations";
 import { observeResize } from "../../lib/observeResize";
 import { useChatSurface, useWallpaperRevision } from "../../wallpaper";
 import { startTurnBackdrops } from "./turnBackdrops";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   CHAT_LANE_CLOSE_MS,
   CHAT_LANE_OPEN_MS,

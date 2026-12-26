@@ -5,7 +5,8 @@ import {
   selectableProviderOptionChoices,
   serviceTierSpeed,
 } from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor, RuntimeMode } from "@t3tools/contracts";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { mSource, msg, useGT, useMessages } from "gt-react";
@@ -22,6 +23,7 @@ import {
 
 import type { MessageResolver } from "~/i18n/messages";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
+import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { cn } from "~/lib/utils";
 import {
   Menu,
@@ -422,11 +424,14 @@ function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
   if (index < 0) return;
   // The slider selects by initial itself. From an option chip, just focus the matching level.
   if (!arrow && rows[index]?.hasAttribute("data-effort-level")) return;
+  const nextLevel = (key: string) =>
+    [...rows.slice(index + 1), ...rows.slice(0, index + 1)].find((row) =>
+      row.dataset.effortLevel?.toLowerCase().startsWith(key.toLowerCase()),
+    );
+  // The typed letter goes first, so a translated level is found by its own first letter.
   const next = arrow
-    ? rows[index + (event.key === "ArrowDown" ? 1 : -1)]
-    : rows.find((row) =>
-        row.dataset.effortLevel?.toLowerCase().startsWith(event.key.toLowerCase()),
-      );
+    ? rows[Math.min(rows.length - 1, Math.max(0, index + (event.key === "ArrowDown" ? 1 : -1)))]
+    : (nextLevel(event.key) ?? nextLevel(surfaceShortcutKey(event.nativeEvent) ?? event.key));
   if (!next) return;
   event.preventDefault();
   event.stopPropagation();
@@ -484,10 +489,10 @@ function EffortSlider(props: {
     else if (event.key === "Home") next = 0;
     else if (event.key === "End") next = last;
     else if (event.key.length === 1 && event.key.trim() !== "") {
-      const key = event.key.toLowerCase();
-      const found = [...choices.slice(focused + 1), ...choices.slice(0, focused + 1)].find(
-        (choice) => choice.label.toLowerCase().startsWith(key),
-      );
+      const ordered = [...choices.slice(focused + 1), ...choices.slice(0, focused + 1)];
+      const match = (key: string) =>
+        ordered.find((choice) => choice.label.toLowerCase().startsWith(key.toLowerCase()));
+      const found = match(event.key) ?? match(surfaceShortcutKey(event.nativeEvent) ?? event.key);
       next = found ? choices.indexOf(found) : null;
     }
     if (next === null) return;
@@ -602,7 +607,7 @@ function EffortSlider(props: {
                 >
                   {persistent ? (
                     <PersistentGlyph selected={selected} />
-                  ) : (
+                  ) : choice.id === "auto" ? null : (
                     <LevelBars
                       count={scale.count}
                       filled={scale.filled(choice.id)}
@@ -718,9 +723,12 @@ function OptionMenuChip(props: { descriptor: SelectDescriptor; traits: TraitsSel
             <MenuRadioItem key={choice.id} value={choice.id} closeOnClick>
               <span className="flex items-center gap-3">
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{choice.label}</span>
+                  <span dir="auto" className="truncate">
+                    {choice.label}
+                  </span>
                   {choice.description ? (
                     <span
+                      dir="auto"
                       className="line-clamp-2 text-muted-foreground text-xs"
                       data-slot="picker-row-description"
                     >

@@ -468,6 +468,7 @@ html[data-wallpaper-chat="off"] [data-turn-backdrops] {
   display: var(--action-canvas);
   transition: display 200ms allow-discrete;
 }
+[data-glass-reveal]:has([aria-describedby]),
 [data-glass-reveal]:focus-within,
 .group\/queued:focus-within [data-glass-reveal] {
   opacity: 1;

@@ -96,6 +96,8 @@ function PopoverPopup({
         />
       ) : null}
       <PopoverPrimitive.Positioner
+        // The morphing glass canvas extends past the viewport. Keep it out of the page's scroll range.
+        positionMethod={glass ? "fixed" : undefined}
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}

@@ -1,10 +1,7 @@
-import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  type ProviderInstanceId,
-  type EnvironmentId,
-  type ProviderDriverKind,
-  type ResolvedKeybindingsConfig,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import type { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { RegistryContext } from "@effect/atom-react";
 import { T, useGT, plural, part } from "gt-react";
 import { ChevronUpIcon } from "lucide-react";
@@ -830,7 +827,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
               // the levels and footer hold still and the top edge moves. One width for both views
               // (inside the viewport's 5px collision padding and the glass popup's 0.25rem padding), so a
               // switch only changes height.
-              className="flex max-h-(--available-height) w-100 max-w-[calc(100vw-10px-0.5rem)] flex-col justify-end overflow-hidden has-data-[effort-dense]:w-112"
+              className="flex max-h-(--available-height) w-100 max-w-[min(var(--available-width),calc(100vw-10px-0.5rem))] flex-col justify-end overflow-hidden has-data-[effort-dense]:w-112"
             >
               {/* One fixed height for the list and the effort band under it, so a model with more
                 options shortens the list instead of resizing the popup. Short windows shrink it

@@ -1,4 +1,4 @@
-import type { ProviderOptionDescriptor } from "@t3tools/contracts";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import { DEFAULT_VARIANT_CHOICE_ID } from "@t3tools/shared/model";
 import { ZapIcon } from "lucide-react";
 
@@ -12,10 +12,11 @@ const BASELINE_INSET = 2;
 type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
 
 // Older servers offer Ultracode as a level. It changes the workflow, so it keeps its name.
-// Ultra and Persistent sit above the bar scale. Default leaves the level to the agent.
+// Ultra and Persistent sit above the bar scale. Default and Auto leave the level to the agent.
 const NAMED_LEVELS = new Set([
   "ultracode",
   "default",
+  "auto",
   DEFAULT_VARIANT_CHOICE_ID,
   "ultra",
   "persistent",
