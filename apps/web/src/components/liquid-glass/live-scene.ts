@@ -1,6 +1,8 @@
 // @ts-nocheck
 'use client'
 
+import { holdsInk } from './dom-snapshot'
+
 // (t3code) A completed refraction capture owns its sources until the next successful
 // capture or until the reader goes away. A rim looking around never subscribes.
 type Source = HTMLCanvasElement | HTMLVideoElement
@@ -8,6 +10,8 @@ type Capture = {
   root: Element
   region?: Rect
   seen: WeakMap<Element, DOMRect | undefined>
+  /** Boxes with something painted inside them, beyond what they paint themselves. */
+  inked: WeakSet<Element>
   outside: WeakMap<Element, DOMRect>
   absolute?: WeakSet<Element>
   sources: Set<Source>
@@ -89,16 +93,13 @@ const wakeEntry = (entry: Entry, settleUntil = 0) => {
 const sameBox = (a: DOMRect, b: DOMRect) =>
   a.width > 0 && a.height > 0 && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 
-// (t3code) A wide viewport can run under a toolbar while its single content
-// column misses the picture. Test both ends so entering and leaving still wake it.
+// (t3code) A wide viewport can run under a toolbar while all its content
+// misses the picture. Test both ends so entering and leaving still wake it.
 const seesScroll = (entry: Entry, box: Element) => {
   const c = entry.capture
   if (!entry.auto || !c) return true
   if (!c.seen.has(box)) return false
-  const child = box.firstChild
-  if (!c.region || child !== box.lastChild || !(child instanceof Element) || !c.outside.has(child)) return true
-  const rect = child.getBoundingClientRect()
-  return rect.width <= 1 || rect.height <= 1 || intersects(rect, c.region)
+  return !c.region || c.inked.has(box) || holdsInk(box, c.region)
 }
 
 // (t3code) A line wrap can push another row under the glass. Only a box the
@@ -204,6 +205,18 @@ const affectsCapture = (entry: Entry, target: Node) => {
   return intersects(el.getBoundingClientRect(), c.region)
 }
 
+// (t3code) A scrolling list moves rows as wide as itself across a toolbar that none
+// of their words reach. A box around the change that kept its place and size, with
+// nothing in the picture then or now, keeps the change to itself.
+const confined = (c: Capture | undefined, target: Node) => {
+  if (!c?.region) return false
+  for (let box = target.parentElement; box && box !== c.root && !c.inked.has(box); box = box.parentElement) {
+    const before = c.seen.get(box)
+    if (before && sameBox(before, box.getBoundingClientRect())) return !holdsInk(box, c.region)
+  }
+  return false
+}
+
 // (t3code) A skipped neighbour's fade cannot affect the picture. Geometry
 // changes can still move the glass, and controls can read their own popup.
 const skippedFade = (entry: Entry, target: Element) => {
@@ -242,9 +255,11 @@ const wakeForChanges = (targets: Changes) => {
         if (!affectsCapture(entry, t)) continue
         // (t3code) A later mutation in this batch may start a Web Animation
         // without a CSS start event, even when a static change already woke us.
+        const moving = element?.getAnimations().some((a) => a.playState === 'running' &&
+          !(a instanceof CSSTransition && a.transitionProperty === 'opacity' && skippedFade(entry, element)))
+        if (!moving && confined(entry.capture, t)) continue
         hit = true
-        if (!element?.getAnimations().some((a) => a.playState === 'running' &&
-          !(a instanceof CSSTransition && a.transitionProperty === 'opacity' && skippedFade(entry, element)))) continue
+        if (!moving) continue
         animation = true
         break
       }
@@ -480,7 +495,7 @@ export function watchLiveScene(
     },
     get sources() { return entry.sources },
     begin: (root, region) => entry.enabled
-      ? { root, region, seen: new WeakMap(), outside: new WeakMap(), sources: new Set(), nested: false, dynamic: false }
+      ? { root, region, seen: new WeakMap(), inked: new WeakSet(), outside: new WeakMap(), sources: new Set(), nested: false, dynamic: false }
       : undefined,
     commit: (capture) => {
       if (!entry.enabled) return
