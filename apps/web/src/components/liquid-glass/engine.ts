@@ -234,8 +234,8 @@ export type GlassView = {
    * whoever changes the surroundings some other way sets `'changed'`.
    */
   around?: 'moving' | 'changed'
-  /** (t3code) An independent scroller actually overlaps this view, not just its mirror. */
-  scrollingUnder?: boolean
+  /** (t3code) An independent scroller that actually overlaps this view, not just its mirror. */
+  scrollingUnder?: Element
   visible: boolean
   /** Advance springs; return true while anything still moves. */
   step: (dt: number, reducedMotion: boolean) => boolean
@@ -3546,7 +3546,7 @@ function createEngine(): GlassEngine | null {
       // (t3code) A stationary control can still hold a throttled mid-scroll
       // backdrop when the glass under it stops drawing.
       if (v.scrollingUnder) v.repaint = true
-      v.scrollingUnder = false
+      v.scrollingUnder = undefined
       any = true
     }
     scrolling.beside.clear()
@@ -3572,7 +3572,7 @@ function createEngine(): GlassEngine | null {
           const c = v.canvas.getBoundingClientRect()
           if (!(b.right > c.left - a.reach && b.left < c.right + a.reach && b.bottom > c.top - a.reach && b.top < c.bottom + a.reach)) continue
           scrolling.beside.add(v)
-          v.scrollingUnder = b.right > c.left && b.left < c.right && b.bottom > c.top && b.top < c.bottom
+          v.scrollingUnder = b.right > c.left && b.left < c.right && b.bottom > c.top && b.top < c.bottom ? box : undefined
           v.around = 'moving'
         }
       }

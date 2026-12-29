@@ -1184,6 +1184,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
     // Frosted veil (backdrop-filter: blur): blur what is already painted beneath it first,
     // otherwise text behind a translucent veil shows up sharp in the glass.
     const backdropBlur = /blur\(([\d.]+)px\)/.exec(style.backdropFilter)
+    if (backdropBlur && capture && under && element.contains(under)) capture.frost = element // (t3code)
     if (backdropBlur) blurBackdrop(ctx, box, rounded(), Number(backdropBlur[1]), before === null ? undefined : { kept, element, beneath: before }) // (t3code)
     ctx.globalAlpha = opacity
     // `background-clip: text` paints the background inside the letters only: no box.
@@ -1260,7 +1261,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
     if (element instanceof HTMLCanvasElement) {
       if (element.width && element.height && isClean(element)) {
         const glass = isGlassCanvas(element)
-        if (glass && capture && under && element.parentElement?.contains(under)) capture.nested = true
+        if (glass && capture && under && element.parentElement?.contains(under)) capture.frost = element.parentElement
         if (!glass && !glassControlCanvases.has(element)) {
           if (capture) capture.dynamic = true
           onDynamic?.()
