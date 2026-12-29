@@ -292,6 +292,12 @@ export type GlassEngine = {
   /** Schedule a frame (call after changing state the springs read). */
   wake: () => void
   /**
+   * (t3code) Draws a surface that was just resized, and the glass that shows it, before this frame
+   * is painted. A ResizeObserver runs after the engine's frame, so waiting for the next one paints
+   * the old size over the new layout. No motion is stepped: no time has passed since that frame.
+   */
+  drawResized: (view: GlassView) => void
+  /**
    * Hands the engine a motion that resizes or moves glass from outside it (a spring on a host's
    * height, written to the DOM). `step` is called at the start of every frame, before any glass
    * is measured or drawn, with the seconds since the last one, and says whether it still moves:
@@ -3861,6 +3867,20 @@ function createEngine(): GlassEngine | null {
       gl.deleteTexture(p.front.tex)
     },
     wake,
+    drawResized: (v) => {
+      if (dead || !v.visible) return
+      withGlassMeasurements(() => {
+        v.dirty = v.repaint = false
+        draw(v, true, true)
+        for (const reader of views) {
+          if (!reader.repaint || !reader.visible) continue
+          reader.repaint = false
+          draw(reader, false, true)
+        }
+      })
+      // What a draw leaves for the frame after it (a fade, a light) still needs that frame.
+      wake()
+    },
     light: (v, how) => {
       // (Not asked whether it takes presses: a button that has just finished its action takes none, and is the one this is for.)
       if (v.button === true || how?.press) flash(v, undefined, undefined, undefined, how?.on, how?.press === true && v.button !== true, how?.brief)

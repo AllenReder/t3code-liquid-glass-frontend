@@ -1475,7 +1475,11 @@ export function GlassLayer({
     // (t3code) A fading toolbar hides only its canvases after fading out so the buttons stay
     // focusable. Observe the canvas there to stop drawing even while its host is on screen.
     io.observe(host.closest('[data-glass-reveal]') ? canvas : host)
-    const ro = new ResizeObserver(dirty)
+    const ro = new ResizeObserver(() => {
+      dirty()
+      // (t3code) A surface already drawn at another size. Buttons wait for the frame: they melt together there.
+      if (ready && !swell && (host.offsetWidth !== w || host.offsetHeight !== h)) engine.drawResized(view)
+    })
     ro.observe(host)
     // The host's owner resized it by hand and says so (see the top of this file).
     host.addEventListener('glass-measure', dirty)
