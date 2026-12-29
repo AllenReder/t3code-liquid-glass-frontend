@@ -757,6 +757,7 @@ export function GlassLayer({
       if (next) host.style.setProperty('--glass-bend', next)
       else host.style.removeProperty('--glass-bend')
     }
+    const resized = () => host.offsetWidth !== w || host.offsetHeight !== h // (t3code)
     const maxScale = () => 1 + (2 * MAX_GROW_PX) / Math.max(w, 1)
     // (t3code) Live glass reads the page again only while something behind it may have changed (live-scene.ts).
     const liveWatcher = clear
@@ -844,7 +845,8 @@ export function GlassLayer({
         return a || b || c || d || e || greeting || nodding || nodDue || bend > 0 || fading || following()
       },
       lens: (refresh) => {
-        if (refresh) {
+        // (t3code) Whatever asked for the draw, the glass is as large as its host is now.
+        if (refresh || resized()) {
           w = host.offsetWidth
           h = host.offsetHeight
           // The glass takes the host's corners (`rounded-lg`); round enough is a pill.
@@ -1476,9 +1478,12 @@ export function GlassLayer({
     // focusable. Observe the canvas there to stop drawing even while its host is on screen.
     io.observe(host.closest('[data-glass-reveal]') ? canvas : host)
     const ro = new ResizeObserver(() => {
-      dirty()
-      // (t3code) A surface already drawn at another size. Buttons wait for the frame: they melt together there.
-      if (ready && !swell && (host.offsetWidth !== w || host.offsetHeight !== h)) engine.drawResized(view)
+      // (t3code) The engine's frame may have drawn it at this size already.
+      if (ready && !resized()) return
+      // (t3code) Buttons melt together, which only a frame works out.
+      if (!ready || swell) return dirty()
+      view.repaint = true
+      engine.drawNow()
     })
     ro.observe(host)
     // The host's owner resized it by hand and says so (see the top of this file).
