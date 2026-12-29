@@ -292,6 +292,12 @@ export type GlassEngine = {
   /** Schedule a frame (call after changing state the springs read). */
   wake: () => void
   /**
+   * (t3code) Draws the glass that asked for a repaint now, not on the next frame. For a
+   * ResizeObserver: it runs after the engine's frame and before the paint, so a wait would show the
+   * old glass over the new layout. No motion is stepped: no time has passed since that frame.
+   */
+  drawNow: () => void
+  /**
    * Hands the engine a motion that resizes or moves glass from outside it (a spring on a host's
    * height, written to the DOM). `step` is called at the start of every frame, before any glass
    * is measured or drawn, with the seconds since the last one, and says whether it still moves:
@@ -3358,6 +3364,31 @@ function createEngine(): GlassEngine | null {
     requestAnimationFrame(coast)
   }
 
+  type Due = Map<GlassView, { refresh: boolean; repaint: boolean; kept: boolean; lightOnly: boolean }>
+  /**
+   * (t3code) Draws the views that are `due` or asked for a repaint. Mount order need not be paint
+   * order. A source drawn here can wake an otherwise idle reader, even a card over a melting button.
+   */
+  const present = (due?: Due, lensOf?: Map<GlassView, GlassLens | null>) => {
+    const visited = new Set<GlassView>()
+    const visit = (v: GlassView) => {
+      if (visited.has(v) || !v.visible) return
+      visited.add(v)
+      if (v.scene) for (const source of v.scene.sources) {
+        const lower = byCanvas.get(source)
+        if (lower) visit(lower)
+      }
+      const d = due?.get(v)
+      if (!d && !v.repaint) return
+      const repaint = v.repaint || !!d?.repaint
+      v.repaint = false
+      draw(v, !!d?.refresh, repaint, lensOf?.get(v), !repaint && d?.kept, !repaint && d?.lightOnly)
+    }
+    withGlassMeasurements(() => {
+      for (const v of views) visit(v)
+    })
+  }
+
   let raf = 0
   let last = 0
   const frame = (now: number) => {
@@ -3386,7 +3417,7 @@ function createEngine(): GlassEngine | null {
       }
       nears.clear()
     }
-    const due = new Map<GlassView, { refresh: boolean; repaint: boolean; kept: boolean; lightOnly: boolean }>()
+    const due: Due = new Map()
     const lensOf = new Map<GlassView, GlassLens | null>()
     let measureButtons = false
     /** A picture of the surroundings was asked for on this frame (`around`), and other glass waits for the next frame to ask for its own. */
@@ -3450,25 +3481,7 @@ function createEngine(): GlassEngine | null {
         if (v.visible) v.repaint = true
       }
     }
-    // (t3code) Mount order need not be paint order. A source finishing this frame
-    // can wake an otherwise idle reader, even a card over a melting button.
-    const visited = new Set<GlassView>()
-    const present = (v: GlassView) => {
-      if (visited.has(v) || !v.visible) return
-      visited.add(v)
-      if (v.scene) for (const source of v.scene.sources) {
-        const lower = byCanvas.get(source)
-        if (lower) present(lower)
-      }
-      const d = due.get(v)
-      if (!d && !v.repaint) return
-      const repaint = v.repaint || !!d?.repaint
-      v.repaint = false
-      draw(v, !!d?.refresh, repaint, lensOf.get(v), !repaint && d?.kept, !repaint && d?.lightOnly)
-    }
-    withGlassMeasurements(() => {
-      for (const v of views) present(v)
-    })
+    present(due, lensOf)
     // A view may have woken the engine during this frame (a popup that has just gone back in
     // does): the next frame is then already asked for, and asking again would start a second
     // loop beside this one, for as long as anything on the page moves.
@@ -3861,6 +3874,12 @@ function createEngine(): GlassEngine | null {
       gl.deleteTexture(p.front.tex)
     },
     wake,
+    drawNow: () => {
+      if (dead) return
+      present()
+      // What a draw leaves for the frame after it (a fade, a light) still needs that frame.
+      wake()
+    },
     light: (v, how) => {
       // (Not asked whether it takes presses: a button that has just finished its action takes none, and is the one this is for.)
       if (v.button === true || how?.press) flash(v, undefined, undefined, undefined, how?.on, how?.press === true && v.button !== true, how?.brief)

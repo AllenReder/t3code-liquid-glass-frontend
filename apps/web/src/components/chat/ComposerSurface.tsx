@@ -1,11 +1,10 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { createContext, useEffect, useRef, type ComponentProps, type RefObject } from "react";
+import { createContext, useEffect, type ComponentProps, type RefObject } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { GlassCard } from "../liquid-glass/glass-card";
-import { followGlass } from "../liquid-glass/glass-layer";
 import { useComposerGlassSetting } from "../../liquidGlassSettings";
 
 function Shell({
@@ -13,19 +12,8 @@ function Shell({
   className,
   ...props
 }: ComponentProps<"div"> & { contextRow?: boolean }) {
-  const shellRef = useRef<HTMLDivElement>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a growing composer moves attached banners without resizing them
-  useEffect(() => {
-    const shell = shellRef.current;
-    if (!shell) return;
-    return observeResize(shell, () => {
-      if (shell.closest("[data-panel-sliding]")) return;
-      followGlass(shell);
-    });
-  }, []);
   return (
     <div
-      ref={shellRef}
       data-slot="composer-shell"
       data-context-row={contextRow || undefined}
       className={cn(
