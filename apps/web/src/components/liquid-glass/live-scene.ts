@@ -15,14 +15,18 @@ type Capture = {
   outside: WeakMap<Element, DOMRect>
   absolute?: WeakSet<Element>
   sources: Set<Source>
-  nested: boolean
+  /** The innermost box around the glass that frosts what lies behind it: a glass surface, or a backdrop blur. */
+  frost?: Element
   dynamic: boolean
 }
 
 export type LiveWatcher = {
   sees: (box: Element) => boolean
-  /** (t3code) A nested control keeps its scroll cadence. The scroll-end wake flushes the latest parent. */
-  shouldRead: (now: number, last: number, scrollingUnder?: boolean) => boolean
+  /**
+   * (t3code) A control on a frosted surface sees what scrolls behind that surface as a blur, and reads
+   * it at a slower pace. The scroll-end wake flushes the latest parent. `scrollingUnder`: the box that scrolls.
+   */
+  shouldRead: (now: number, last: number, scrollingUnder?: Element) => boolean
   readonly sources: ReadonlySet<Source>
   begin: (root: Element, region?: Rect) => Capture | undefined
   commit: (capture: Capture) => void
@@ -490,12 +494,15 @@ export function watchLiveScene(
   return {
     sees: (box) => seesScroll(entry, box),
     shouldRead(now, last, scrollingUnder) {
-      if (entry.auto && scrollingUnder && entry.capture?.nested && now - last < 120 && !entry.dynamic && !entry.settleUntil) return false
+      // What scrolls inside the frosted surface lies over its blur, as sharp as ever.
+      const frost = scrollingUnder && entry.capture?.frost
+      // (Against the clock: a scroll that wakes this every frame keeps `active` from clearing a settle that is over.)
+      if (entry.auto && frost && !frost.contains(scrollingUnder) && now - last < 120 && !entry.dynamic && now >= entry.settleUntil) return false
       return this.active(now)
     },
     get sources() { return entry.sources },
     begin: (root, region) => entry.enabled
-      ? { root, region, seen: new WeakMap(), inked: new WeakSet(), outside: new WeakMap(), sources: new Set(), nested: false, dynamic: false }
+      ? { root, region, seen: new WeakMap(), inked: new WeakSet(), outside: new WeakMap(), sources: new Set(), dynamic: false }
       : undefined,
     commit: (capture) => {
       if (!entry.enabled) return
